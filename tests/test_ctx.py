@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -10,6 +11,7 @@ from context_pack.cli import main
 from context_pack.commands import cmd_decision, cmd_init, cmd_inspect, cmd_status, cmd_sync
 from context_pack.discover import parse_agents_pack_path
 from context_pack.doctor import run_doctor
+from context_pack.manifest import load_manifest
 from context_pack.secrets import scan_text
 
 
@@ -54,6 +56,8 @@ def test_decision_and_inspect(repo: Path) -> None:
     assert "decisions/" in out
     assert "routed_estimate_tokens:" in out
     assert "load_all_estimate_tokens:" in out
+    assert "savings_ratio:" in out
+    assert "% fewer tokens)" in out
 
 
 def test_doctor_catches_secrets_and_budget(repo: Path) -> None:
@@ -115,3 +119,55 @@ def test_cli_module_entrypoint(repo: Path, monkeypatch: pytest.MonkeyPatch) -> N
     )
     assert proc.returncode == 0, proc.stderr
     assert "protocol: 0.1" in proc.stdout
+
+
+def test_load_manifest_missing_file(repo: Path) -> None:
+    pack = repo / ".context"
+    pack.mkdir()
+    with pytest.raises(FileNotFoundError):
+        load_manifest(pack)
+
+
+def test_load_manifest_invalid_toml(repo: Path) -> None:
+    pack = repo / ".context"
+    pack.mkdir()
+    (pack / "manifest.toml").write_text("this is not = [valid toml", encoding="utf-8")
+    with pytest.raises(tomllib.TOMLDecodeError):
+        load_manifest(pack)
+
+
+def test_load_manifest_fills_defaults_for_missing_fields(repo: Path) -> None:
+    pack = repo / ".context"
+    pack.mkdir()
+    (pack / "manifest.toml").write_text('name = "demo"\n', encoding="utf-8")
+    manifest = load_manifest(pack)
+    assert manifest.name == "demo"
+    assert manifest.context_protocol == "0.1"
+    assert manifest.always_on == ["POLICY.md"]
+    assert manifest.roots == ["decisions", "prefs", "state"]
+
+
+def test_load_manifest_unknown_version_still_loads(repo: Path) -> None:
+    pack = repo / ".context"
+    pack.mkdir()
+    (pack / "manifest.toml").write_text('context_protocol = "9.9"\n', encoding="utf-8")
+    manifest = load_manifest(pack)
+    assert manifest.context_protocol == "9.9"
+
+
+def test_doctor_reports_unknown_protocol_version(repo: Path) -> None:
+    cmd_init(cwd=repo)
+    manifest_path = repo / ".context" / "manifest.toml"
+    manifest_path.write_text(
+        manifest_path.read_text(encoding="utf-8").replace('"0.1"', '"9.9"'),
+        encoding="utf-8",
+    )
+    findings = run_doctor(cwd=repo)
+    assert any(f.code == "unknown_protocol" for f in findings)
+
+
+def test_doctor_reports_bad_manifest_on_invalid_toml(repo: Path) -> None:
+    cmd_init(cwd=repo)
+    (repo / ".context" / "manifest.toml").write_text("not = [valid", encoding="utf-8")
+    findings = run_doctor(cwd=repo)
+    assert any(f.code == "bad_manifest" for f in findings)

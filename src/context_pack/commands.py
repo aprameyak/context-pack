@@ -180,13 +180,17 @@ def cmd_inspect(query: str, cwd: Path | None = None, limit: int = 3) -> str:
         lines.append("  - (none matched; refine query or add decisions/prefs)")
     for p in plan.selected:
         lines.append(f"  - {p.relative_to(pack)}")
+    if plan.estimated_tokens:
+        ratio = plan.load_all_tokens / plan.estimated_tokens
+        percent = max(0.0, (1 - plan.estimated_tokens / plan.load_all_tokens) * 100) if plan.load_all_tokens else 0.0
+        savings_line = f"savings_ratio: {ratio:.2f}x vs load-all ({percent:.0f}% fewer tokens)"
+    else:
+        savings_line = "savings_ratio: n/a"
     lines.extend(
         [
             f"routed_estimate_tokens: {plan.estimated_tokens}",
             f"load_all_estimate_tokens: {plan.load_all_tokens}",
-            f"savings_ratio: {plan.load_all_tokens / plan.estimated_tokens:.2f}x vs load-all"
-            if plan.estimated_tokens
-            else "savings_ratio: n/a",
+            savings_line,
         ]
     )
     return "\n".join(lines)
