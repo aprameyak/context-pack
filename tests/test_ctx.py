@@ -100,6 +100,13 @@ def test_secret_patterns() -> None:
     assert not scan_text("no secrets here, just postgres and redis")
 
 
+def test_status_help_shows_example(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["status", "--help"])
+    assert exc.value.code == 0
+    assert "Example:\n  ctx status" in capsys.readouterr().out
+
+
 def test_cli_main_doctor(repo: Path) -> None:
     cmd_init(cwd=repo)
     assert main(["--cwd", str(repo), "doctor"]) == 0

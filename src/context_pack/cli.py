@@ -29,7 +29,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Overwrite POLICY.md and manifest.toml",
     )
 
-    sub.add_parser("status", help="Show pack status and adapter presence")
+    sub.add_parser(
+        "status",
+        help="Show pack status and adapter presence",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Example:\n  ctx status",
+    )
     sub.add_parser("doctor", help="Validate pack health; exit 1 on errors")
 
     p_dec = sub.add_parser("decision", help="Scaffold a dated decision file")
