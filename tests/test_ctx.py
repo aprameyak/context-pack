@@ -53,7 +53,7 @@ def test_decision_and_inspect(repo: Path) -> None:
     prefs.write_text("# Go style\nUse gofmt.\n", encoding="utf-8")
 
     out = cmd_inspect("postgres database architecture", cwd=repo)
-    assert "decisions/" in out
+    assert str(Path("decisions") / path.name) in out
     assert "routed_estimate_tokens:" in out
     assert "load_all_estimate_tokens:" in out
     assert "savings_ratio:" in out
@@ -144,7 +144,39 @@ def test_load_manifest_fills_defaults_for_missing_fields(repo: Path) -> None:
     assert manifest.name == "demo"
     assert manifest.context_protocol == "0.1"
     assert manifest.always_on == ["POLICY.md"]
+    assert manifest.max_always_on_bytes == 2048
     assert manifest.roots == ["decisions", "prefs", "state"]
+    assert manifest.private_roots == ["private"]
+    assert manifest.write_back == ["decisions", "prefs", "state"]
+    assert manifest.forbid_write == ["POLICY.md", "manifest.toml"]
+
+
+def test_load_manifest_preserves_custom_overrides(repo: Path) -> None:
+    pack = repo / ".context"
+    pack.mkdir()
+    (pack / "manifest.toml").write_text(
+        '''context_protocol = "0.2"
+name = "custom"
+always_on = []
+max_always_on_bytes = 512
+roots = ["knowledge", "notes"]
+private_roots = ["local"]
+write_back = ["notes"]
+forbid_write = ["locked.md"]
+''',
+        encoding="utf-8",
+    )
+
+    manifest = load_manifest(pack)
+
+    assert manifest.context_protocol == "0.2"
+    assert manifest.name == "custom"
+    assert manifest.always_on == []
+    assert manifest.max_always_on_bytes == 512
+    assert manifest.roots == ["knowledge", "notes"]
+    assert manifest.private_roots == ["local"]
+    assert manifest.write_back == ["notes"]
+    assert manifest.forbid_write == ["locked.md"]
 
 
 def test_load_manifest_unknown_version_still_loads(repo: Path) -> None:
